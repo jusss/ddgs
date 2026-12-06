@@ -31,7 +31,7 @@ def unwrap_bing_url(raw_url: str) -> str | None:
 class Bing(BaseSearchEngine[TextResult]):
     """Bing search engine."""
 
-    disabled = True  # !!!
+    disabled = False  # !!!
 
     name = "bing"
     category = "text"
@@ -42,8 +42,9 @@ class Bing(BaseSearchEngine[TextResult]):
 
     items_xpath = "//li[contains(@class, 'b_algo')]"
     elements_xpath: ClassVar[Mapping[str, str]] = {
-        "title": ".//h2/a//text()",
-        "href": ".//h2/a/@href",
+        # Bing serves two layouts: <h2><a>..</a></h2> and <a><h2>..</h2></a>.
+        "title": "normalize-space(string(.//h2))",
+        "href": ".//h2/a/@href | .//a[.//h2]/@href",
         "body": ".//p//text()",
     }
 
@@ -58,12 +59,16 @@ class Bing(BaseSearchEngine[TextResult]):
     ) -> dict[str, Any]:
         """Build a payload for the Bing search request."""
         country, lang = region.lower().split("-")
-        payload = {"q": query, "pq": query, "cc": lang}
+        # cn.bing.com: ensearch=1 forces the English index/UI while keeping the
+        # Asian edge node; setlang reinforces it. Without ensearch the same host
+        # returns e.g. Baidu Baike instead of IMDb.
+        payload = {"q": query, "pq": query, "cc": lang, "ensearch": "1", "setlang": "en"}
         cookies = {
             "_EDGE_CD": f"m={lang}-{country}&u={lang}-{country}",
             "_EDGE_S": f"mkt={lang}-{country}&ui={lang}-{country}",
         }
-        self.http_client.client.set_cookies("https://www.bing.com", cookies)
+        origin = "{0.scheme}://{0.netloc}".format(urlparse(self.search_url))
+        self.http_client.client.set_cookies(origin, cookies)
         if timelimit:
             d = int(time() // 86400)
             code = f"ez5_{d - 365}_{d}" if timelimit == "y" else "ez" + {"d": "1", "w": "2", "m": "3"}[timelimit]
@@ -77,9 +82,16 @@ class Bing(BaseSearchEngine[TextResult]):
         """Post-process search results."""
         post_results = []
         for result in results:
-            if result.href.startswith("https://www.bing.com/aclick?"):
+            href = (result.href or "").strip()
+            title = (result.title or "").strip()
+            # Rich-card/nav <li class="b_algo"> items carry no title or link.
+            # They must be dropped here: ResultsAggregator dedupes on href,
+            # so several empty hrefs collapse into a single result.
+            if not href or not title:
                 continue
-            if result.href.startswith("https://www.bing.com/ck/a?"):
-                result.href = unwrap_bing_url(result.href) or result.href
+            if "/aclick?" in href:
+                continue
+            if "/ck/a?" in href:
+                result.href = unwrap_bing_url(href) or href
             post_results.append(result)
         return post_results
