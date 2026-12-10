@@ -187,7 +187,7 @@ class DDGS:
                     future = executor.submit(
                         engine.search,
                         query,
-                        region=region,
+                        region="us-en",
                         safesearch=safesearch,
                         timelimit=timelimit,
                         page=page,
