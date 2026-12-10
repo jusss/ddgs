@@ -33,9 +33,30 @@ class BaseSearchEngine(ABC, Generic[T]):
     elements_replace: ClassVar[Mapping[str, str]]
 
     def __init__(self, proxy: str | None = None, timeout: int | None = None, *, verify: bool | str = True) -> None:
-        self.http_client = HttpClient(proxy=proxy, timeout=timeout, verify=verify)
-        self.http_client.client.headers_update(self.headers_update)
+        self._transport: tuple[str | None, int | None, bool | str] = (proxy, timeout, verify)
+        self._impersonate_index = -1
+        self.http_client = self._build_http_client()
         self.results: list[T] = []
+
+    def _build_http_client(self, impersonate: str = "random") -> HttpClient:
+        """Build an HTTP client for the configured transport settings."""
+        proxy, timeout, verify = self._transport
+        client = HttpClient(proxy=proxy, timeout=timeout, verify=verify, impersonate=impersonate)
+        client.client.headers_update(self.headers_update)
+        return client
+
+    def rotate_http_client(self) -> None:
+        """Rebuild the HTTP client with a different TLS fingerprint.
+
+        A failed request must never be retried on the same client: HttpClient
+        picks a random impersonation profile, and the profiles that a host
+        rejects stay rejected for the life of that client. Rotating through
+        known-good profiles also makes the retry hit a different cache entry on
+        backends that serve stale result bodies per connection.
+        """
+        profiles = HttpClient.SAFE_IMPERSONATE
+        self._impersonate_index = (self._impersonate_index + 1) % len(profiles)
+        self.http_client = self._build_http_client(profiles[self._impersonate_index])
 
     @property
     def result_type(self) -> type[T]:

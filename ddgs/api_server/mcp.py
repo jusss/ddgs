@@ -37,7 +37,7 @@ async def search_text(
     page: int = 1,
     # backend: str = "auto",
     # backend: str = "bing,wikipedia,yahoo,grokipedia",
-    backend: str = "bing,wikipedia",
+    backend: str = "bing",
 ) -> str:
     """Perform a text search using DDGS.
 
