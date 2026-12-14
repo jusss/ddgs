@@ -24,22 +24,29 @@ class Mojeek(BaseSearchEngine[TextResult]):
         "body": ".//p[@class='s']//text()",
     }
 
+    def build_cookies(
+        self,
+        query: str,  # noqa: ARG002
+        region: str,
+        safesearch: str,  # noqa: ARG002
+        timelimit: str | None,  # noqa: ARG002
+        page: int = 1,  # noqa: ARG002
+        **kwargs: str,  # noqa: ARG002
+    ) -> dict[str, str]:
+        """Build cookies for the search request."""
+        country, lang = self.parse_region(region)
+        return {"arc": country, "lb": lang}
+
     def build_payload(
         self,
         query: str,
-        region: str,
+        region: str,  # noqa: ARG002
         safesearch: str,
         timelimit: str | None,  # noqa: ARG002
         page: int = 1,
         **kwargs: str,  # noqa: ARG002
     ) -> dict[str, Any]:
         """Build a payload for the search request."""
-        country, lang = region.lower().split("-")
-        cookies = {
-            "arc": country,
-            "lb": lang,
-        }
-        self.http_client.client.set_cookies("https://www.mojeek.com", cookies)
         payload = {
             "q": query,
             # "tlen": f"{randint(68, 128)}",  # Title length limit (default=68, max=128)  # noqa: ERA001

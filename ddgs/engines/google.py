@@ -40,6 +40,18 @@ class Google(BaseSearchEngine[TextResult]):
         "body": "./div[2][table]//text()",
     }
 
+    def build_cookies(
+        self,
+        query: str,  # noqa: ARG002
+        region: str,  # noqa: ARG002
+        safesearch: str,  # noqa: ARG002
+        timelimit: str | None,  # noqa: ARG002
+        page: int = 1,  # noqa: ARG002
+        **kwargs: str,  # noqa: ARG002
+    ) -> dict[str, str]:
+        """Build cookies for the search request."""
+        return {"CONSENT": "YES+"}
+
     def build_payload(
         self,
         query: str,
@@ -50,7 +62,6 @@ class Google(BaseSearchEngine[TextResult]):
         **kwargs: str,  # noqa: ARG002
     ) -> dict[str, Any]:
         """Build a payload for the Google search request."""
-        self.http_client.client.set_cookies("google.com", {"CONSENT": "YES+"})
         safesearch_base = {"on": "2", "moderate": "1", "off": "0"}
         start = (page - 1) * 10
         payload = {
@@ -59,7 +70,7 @@ class Google(BaseSearchEngine[TextResult]):
             "filter": safesearch_base[safesearch.lower()],
             "start": str(start),
         }
-        country, lang = region.split("-")
+        country, lang = self.parse_region(region)
         payload["hl"] = f"{lang}-{country.upper()}"  # interface language
         payload["lr"] = f"lang_{lang}"  # restricts to results written in a particular language
         payload["cr"] = f"country{country.upper()}"  # restricts to results written in a particular country

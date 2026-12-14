@@ -46,7 +46,7 @@ class Startpage(BaseSearchEngine[TextResult]):
         **kwargs: str,  # noqa: ARG002
     ) -> dict[str, Any]:
         """Build a payload for the Startpage search request."""
-        country, lang = region.lower().split("-")
+        country, lang = self.parse_region(region)
         safesearch_base = {"on": "heavy", "moderate": "moderate", "off": "none"}
         payload: dict[str, Any] = {
             "query": query,

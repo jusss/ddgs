@@ -58,6 +58,20 @@ class BaseSearchEngine(ABC, Generic[T]):
         self._impersonate_index = (self._impersonate_index + 1) % len(profiles)
         self.http_client = self._build_http_client(profiles[self._impersonate_index])
 
+    @staticmethod
+    def parse_region(region: str) -> tuple[str, str]:
+        """Split a ``country-lang`` region, falling back when it is malformed.
+
+        An LLM calling the MCP tool routinely passes ``cn``, ``zh`` or an empty
+        string. Unpacking those raises ValueError and aborts the entire search,
+        so anything that is not exactly two non-empty parts falls back to the
+        default market instead.
+        """
+        parts = region.lower().split("-") if region else []
+        if len(parts) == 2 and all(parts):
+            return parts[0], parts[1]
+        return "us", "en"
+
     @property
     def result_type(self) -> type[T]:
         """Get result type based on category."""
@@ -82,6 +96,24 @@ class BaseSearchEngine(ABC, Generic[T]):
     ) -> dict[str, Any]:
         """Build a payload for the search request."""
         raise NotImplementedError
+
+    def build_cookies(
+        self,
+        query: str,  # noqa: ARG002
+        region: str,  # noqa: ARG002
+        safesearch: str,  # noqa: ARG002
+        timelimit: str | None,  # noqa: ARG002
+        page: int,  # noqa: ARG002
+        **kwargs: str,  # noqa: ARG002
+    ) -> dict[str, str]:
+        """Build cookies for the search request.
+
+        Cookies are attached per request rather than stored on the client.
+        Storing them from ``build_payload`` would be a side effect of payload
+        construction, and ``rotate_http_client`` builds a fresh client that
+        silently loses anything set on the previous one.
+        """
+        return {}
 
     def request(self, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
         """Make a request to the search engine."""
@@ -134,10 +166,13 @@ class BaseSearchEngine(ABC, Generic[T]):
         payload = self.build_payload(
             query=query, region=region, safesearch=safesearch, timelimit=timelimit, page=page, **kwargs
         )
-        if self.search_method == "GET":
-            html_text = self.request(self.search_method, self.search_url, params=payload)
-        else:
-            html_text = self.request(self.search_method, self.search_url, data=payload)
+        cookies = self.build_cookies(
+            query=query, region=region, safesearch=safesearch, timelimit=timelimit, page=page, **kwargs
+        )
+        request_kwargs: dict[str, Any] = {"params": payload} if self.search_method == "GET" else {"data": payload}
+        if cookies:
+            request_kwargs["cookies"] = cookies
+        html_text = self.request(self.search_method, self.search_url, **request_kwargs)
         if not html_text:
             return None
         results = self.extract_results(html_text)

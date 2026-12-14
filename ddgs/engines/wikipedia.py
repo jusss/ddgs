@@ -32,7 +32,7 @@ class Wikipedia(BaseSearchEngine[TextResult]):
         **kwargs: str,  # noqa: ARG002
     ) -> dict[str, Any]:
         """Build a payload for the search request."""
-        _country, lang = region.lower().split("-")
+        _country, lang = self.parse_region(region)
         encoded_query = quote(query)
         self.search_url = (
             f"https://{lang}.wikipedia.org/w/api.php?action=opensearch&profile=fuzzy&limit=1&search={encoded_query}"

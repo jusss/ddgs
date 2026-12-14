@@ -60,7 +60,7 @@ class BingNews(BaseSearchEngine[NewsResult]):
         **kwargs: str,  # noqa: ARG002
     ) -> dict[str, Any]:
         """Build a payload for the Bing search request."""
-        country, lang = region.lower().split("-")
+        country, lang = self.parse_region(region)
         payload = {
             "q": query,
             "InfiniteScroll": "1",
